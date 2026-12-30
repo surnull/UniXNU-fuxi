@@ -1,19 +1,24 @@
 name: package
 
-# Builds and packages Xiaomi 13 (fuxi, SM8550) iOS 27.0.1 (24A446, V57AP) images
-# on macos-26 using UniXNU/UniXNU, UniXNU/NativeMetal, and UniXNU/uefi-fuxi.
+# Builds and packages Xiaomi 13 (fuxi, SM8550) macOS 27.3 (26C5035r) or iOS 27.0.1 (24A446, V57AP)
+# images on macos-26 using UniXNU/UniXNU, UniXNU/NativeMetal, and UniXNU/uefi-fuxi.
 # Works zero-config: extracts required firmware from the official Xiaomi 13 HyperOS ROM
 # (cached across runs) and uses public default platform seed 00000001 with aks-data-identity=2.
 
 on:
   workflow_dispatch:
     inputs:
+      os_profile:
+        description: "Target OS profile (macos-27.3-26C5035r experimental port from UniXNU-sheng, or ios-27.0.1-24A446-v57ap)"
+        type: choice
+        options: ["macos-27.3-26C5035r", "ios-27.0.1-24A446-v57ap"]
+        default: "macos-27.3-26C5035r"
       use_github_hosted:
         description: "Run on GitHub-hosted macos-26 instead of the self-hosted unixnu-32g runner"
         type: boolean
-        default: false
+        default: true
       ram:
-        description: "UEFI RAM memory-map target (default: 12gb for 12+256GB Xiaomi 13)"
+        description: "UEFI RAM memory-map target (default: 12gb for 12+512GB Xiaomi 13)"
         type: choice
         options: ["12gb", "8gb", "all"]
         default: "12gb"
@@ -30,7 +35,7 @@ on:
         type: boolean
         default: true
       data_size_gib:
-        description: "Optional Data partition size in GiB (empty: board.toml default 195)"
+        description: "Optional Data partition size in GiB (empty: board.toml default — 420 on macOS 512GB, 195 on iOS)"
         type: string
         default: ""
       unique_chip_id:
@@ -63,7 +68,7 @@ jobs:
     timeout-minutes: 360
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
-      OS_PROFILE: ios-27.0.1-24A446-v57ap
+      OS_PROFILE: ${{ inputs.os_profile }}
     steps:
       - name: resolve refs and build paths
         id: refs
@@ -257,7 +262,7 @@ jobs:
           seed = sys.argv[1].lower()
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               out.write('seed=' + seed + '\n')
-              out.write('key=fuxi-data-seed-v1-' + hashlib.sha256(seed.encode()).hexdigest()[:16] + '\n')
+              out.write('key=fuxi-' + os.environ['OS_PROFILE'] + '-data-seed-v1-' + hashlib.sha256(seed.encode()).hexdigest()[:16] + '\n')
           PY
 
       - uses: actions/cache/restore@v4
@@ -293,7 +298,7 @@ jobs:
 
       - uses: actions/cache/restore@v4
         id: apple-auth-cache
-        if: runner.environment != 'self-hosted'
+        if: runner.environment != 'self-hosted' && env.OS_PROFILE != 'macos-27.3-26C5035r'
         with:
           path: UniXNU/.cache/apple-auth-deps
           key: fuxi-apple-auth-deps-v2-${{ hashFiles('device/drivers/AppleAuthStore/anisetted/apple-auth-store-v1-md.patch', 'device/drivers/AppleAuthStore/scripts/build-anisetted.py', 'device/drivers/AppleAuthStore/sapd/scripts/build-sapd.py', 'device/drivers/AppleAuthStore/sapd/scripts/fetch-fp-engines.py', 'device/drivers/AppleAuthStore/sapd/scripts/fetch-aoskit.py') }}
@@ -336,9 +341,9 @@ jobs:
             ${{ steps.refs.outputs.work_dir }}/tree/.cache/fakeroot
             ${{ steps.refs.outputs.work_dir }}/tree/.cache/xnu-work
             ${{ steps.refs.outputs.work_dir }}/xnu-inputs.json
-          key: fuxi-xnu-v2-16k-${{ hashFiles('device/configs/fuxi_defconfig', 'device/patches/xnu/**', 'device/os-profiles/ios-27.0.1-24A446-v57ap/profile.toml', 'UniXNU/scripts/build-xnu-4k-baseline.sh') }}
+          key: fuxi-xnu-v2-${{ env.OS_PROFILE }}-16k-${{ hashFiles('device/configs/fuxi_defconfig', 'device/configs/fuxi_macos_defconfig', 'device/patches/xnu/**', 'device/os-profiles/ios-27.0.1-24A446-v57ap/profile.toml', 'UniXNU/scripts/build-xnu-4k-baseline.sh') }}
           restore-keys: |
-            fuxi-xnu-v2-16k-
+            fuxi-xnu-v2-${{ env.OS_PROFILE }}-16k-
             fuxi-xnu-v1-16k-
 
       - uses: actions/cache/restore@v4
@@ -478,7 +483,7 @@ jobs:
           key: fuxi-firmware-v2-OS3.0.310.0-${{ hashFiles('device/scripts/extract-fuxi-firmware.py', 'device/firmware/wcn7850/manifest.json') }}
 
       - uses: actions/cache/save@v4
-        if: always() && runner.environment != 'self-hosted' && steps.apple-auth-cache.outputs.cache-hit != 'true' && steps.cache-ready.outputs.apple_auth == 'true'
+        if: always() && runner.environment != 'self-hosted' && env.OS_PROFILE != 'macos-27.3-26C5035r' && steps.apple-auth-cache.outputs.cache-hit != 'true' && steps.cache-ready.outputs.apple_auth == 'true'
         with:
           path: UniXNU/.cache/apple-auth-deps
           key: fuxi-apple-auth-deps-v2-${{ hashFiles('device/drivers/AppleAuthStore/anisetted/apple-auth-store-v1-md.patch', 'device/drivers/AppleAuthStore/scripts/build-anisetted.py', 'device/drivers/AppleAuthStore/sapd/scripts/build-sapd.py', 'device/drivers/AppleAuthStore/sapd/scripts/fetch-fp-engines.py', 'device/drivers/AppleAuthStore/sapd/scripts/fetch-aoskit.py') }}
@@ -513,7 +518,7 @@ jobs:
             ${{ steps.refs.outputs.work_dir }}/tree/.cache/fakeroot
             ${{ steps.refs.outputs.work_dir }}/tree/.cache/xnu-work
             ${{ steps.refs.outputs.work_dir }}/xnu-inputs.json
-          key: fuxi-xnu-v2-16k-${{ hashFiles('device/configs/fuxi_defconfig', 'device/patches/xnu/**', 'device/os-profiles/ios-27.0.1-24A446-v57ap/profile.toml', 'UniXNU/scripts/build-xnu-4k-baseline.sh') }}
+          key: fuxi-xnu-v2-${{ env.OS_PROFILE }}-16k-${{ hashFiles('device/configs/fuxi_defconfig', 'device/configs/fuxi_macos_defconfig', 'device/patches/xnu/**', 'device/os-profiles/ios-27.0.1-24A446-v57ap/profile.toml', 'UniXNU/scripts/build-xnu-4k-baseline.sh') }}
 
       - uses: actions/cache/save@v4
         if: always() && runner.environment != 'self-hosted' && steps.uefi-cache.outputs.cache-hit != 'true' && steps.cache-ready.outputs.uefi == 'true'
@@ -534,7 +539,7 @@ jobs:
       - name: images
         uses: actions/upload-artifact@v4
         with:
-          name: images-ios-27.0.1-24A446-v57ap-16k-${{ inputs.ram }}
+          name: images-${{ env.OS_PROFILE }}-16k-${{ inputs.ram }}
           retention-days: 7
           if-no-files-found: error
           path: |
@@ -549,7 +554,7 @@ jobs:
         if: inputs.root_image
         uses: actions/upload-artifact@v4
         with:
-          name: userdata-root-sparse-ios-27.0.1-24A446-v57ap
+          name: userdata-root-sparse-${{ env.OS_PROFILE }}
           retention-days: 3
           if-no-files-found: error
           path: |

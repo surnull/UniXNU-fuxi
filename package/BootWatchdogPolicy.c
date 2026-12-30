@@ -40,8 +40,13 @@ static const char policy_tail[] __attribute__((section("__DATA_CONST,__const")))
 // and centaurid, which loops every 10 s after Chip::hasHardware: no, builtIn: no); individual
 // labels remain overridable via enable-jobs=.
 static const char always_disabled_jobs[] __attribute__((section("__DATA_CONST,__const"))) =
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+    "com.apple.fairplayd.H2,com.apple.fairplayd.A2,com.apple.lskdd,com.apple.nearbyd,"
+    "com.apple.aonsensed,com.apple.centaurid";
+#else
     "com.apple.fairplayd.H2,com.apple.fairplayd.A2,com.apple.lskdd,com.apple.nearbyd,"
     "com.apple.filesystems.fskitd,com.apple.aonsensed,com.apple.centaurid";
+#endif
 
 static const char lite_jobs[] __attribute__((section("__DATA_CONST,__const"))) =
     "com.apple.photoanalysisd,com.apple.mediaanalysisd,com.apple.mediastream.mstreamd,"
@@ -73,11 +78,12 @@ char PE_builtin_boot_args[] =
     "wifi-aspm=1 native-ufs-ah8=15 armcpu-psci-idle=2 armcpu-edge=1 "
     "exec-env=iconservicesagent:CI_ENABLE_MPS=0 ci-mps=0 "
     "gpu-owned-coherent=1 disable-watchdogd=1 offline-legacy-cpu-present=1 sheng-video=1 "
-    "lite=0 no-lc=1 jetsam-min-mb=256 "
-    "ios-auth-compat=1 ios-store-compat=1 unixnu-fp-pager=1 thid_should_crash=0 "
+    "no-lc=1 jetsam-min-mb=256 thid_should_crash=0 "
     "disable-jobs=com.apple.ReportMemoryException"
 #if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
     " gop-timed-present=1 platform-sleep=1 thermal-level=1 board-clock=7"
+#else
+    " lite=0 ios-auth-compat=1 ios-store-compat=1 unixnu-fp-pager=1"
 #endif
     ;
 

@@ -36,18 +36,26 @@ extern "C" IOService *fuxi_hid_buttons_allocate(void);
 extern "C" IOService *fuxi_hid_thermal_allocate(unsigned index);
 extern "C" void fuxi_buttons_probe(void);
 extern "C" void fuxi_sleep_probe(void);   // FuxiSleep.cpp, ArmCpu platform-sleep=1 wake board hook
+#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
 extern "C" void fuxi_haptics_probe(void); // FuxiHapticsProbe.cpp, PM8550B HAP525_HV LRA (default haptics=1; 0 disables)
 extern "C" void fuxi_flash_probe(void);   // FuxiFlashProbe.cpp, PM8550 4-ch MVFLASH LED (default flash=1; 0 disables)
+#endif
 extern "C" void qcom_dsi_backlight_probe(void); // QcomDsiBacklight.cpp, Samsung E6 locked 120 Hz + DCS brightness
 extern "C" void sheng_wifi_probe(void);   // WifiProbe.cpp, boot-arg wifi=N (own thread)
 extern "C" void sheng_bluetooth_probe(void); // BluetoothProbe.cpp, boot-arg bluetooth=1 (own thread)
 extern "C" void sheng_adsp_probe(void);   // AdspProbe.cpp, boot-arg adsp=1 (survey) / adsp=2 (DSP + GLINK)
+#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
 extern "C" void fuxi_sensors_start(void); // fuxi_sensors.c, SM8550 ADSP/SSC QSH sensors + FastRPC file service
+#endif
 extern "C" void sheng_battery_probe(void); // BatteryProbe.cpp, boot-arg battery=1 or adsp=2
+#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
 extern "C" void sheng_audio_probe(void);  // AudioProbe.cpp, pure-kernel NativeIOA2Audio + QcomCs35l41Audio
 extern "C" void fuxi_camera_probe(void);  // CameraProbe.cpp, pure-kernel FuxiCamera + FuxiVirtualUvc
+#endif
 extern "C" void fuxi_usb_probe(void);     // UsbProbe.cpp, boot-arg usb=1 (native AppleUSBXDCI device stack)
+#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
 extern "C" void fuxi_modem_probe(void);   // ModemProbe.cpp, boot-arg modem=1 (SDX70 baseband + GNSS LOC)
+#endif
 extern "C" void fuxi_cpufreq_wake(void);  // CpuFreqProbe.cpp: wake governor out of idlePoll immediately on input
 extern "C" void fuxi_gpu_dcvs_wake(void); // GpuPowerProbe.cpp: wake GPU DCVS out of idlePoll immediately on touch
 
@@ -236,18 +244,26 @@ void native_hid_input_probe(void) {
     native_hid_stage = 1;
     fuxi_buttons_probe();  // PMIC power/volume keys -> report 2 (buttons=1), see FuxiButtonProbe.cpp
     fuxi_sleep_probe();    // SM8550 ArmCpu platform-sleep=1 board wake sources (buttons + touch), see FuxiSleep.cpp
+#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
     fuxi_haptics_probe();  // PM8550B HAP525_HV LRA haptics (default haptics=1; 0 disables), see FuxiHapticsProbe.cpp
     fuxi_flash_probe();    // PM8550 4-ch MVFLASH rear flashlight/torch (default flash=1; 0 disables), see FuxiFlashProbe.cpp
+#endif
     qcom_dsi_backlight_probe(); // QcomDsiDcsDisplay locked 120 Hz + DCS brightness (backlight=1)
     sheng_wifi_probe();
     sheng_bluetooth_probe(); // WCN7850 GENI UART14 + QcaBluetooth + UART.SK (boot-arg bluetooth=1), see BluetoothProbe.cpp
     sheng_adsp_probe();      // SM8550 ADSP survey (default adsp=1) or DSP+GLINK (adsp=2), see AdspProbe.cpp
+#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
     fuxi_sensors_start();    // SM8550 ADSP/SSC QSH sensors (accel, gyro, mag, prox, orient, ALS, compass)
+#endif
     sheng_battery_probe();   // IOPMPowerSource over PMIC GLINK (adsp=2 or battery=1), see BatteryProbe.cpp
+#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
     sheng_audio_probe();     // Pure-kernel NativeIOA2Audio + QcomCs35l41Audio + QcomPmicHaptics, see AudioProbe.cpp
     fuxi_camera_probe();     // Pure-kernel FuxiCamera + FuxiVirtualUvc (cam=1), see CameraProbe.cpp
+#endif
     fuxi_usb_probe();        // SM8550 DWC3 + AppleUSBXDCI native USB device stack (boot-arg usb=1), see UsbProbe.cpp
+#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
     fuxi_modem_probe();      // SDX70 baseband + GNSS LOC (boot-arg modem=1), see ModemProbe.cpp
+#endif
     native_hid_load_status = OSKextLoadKextWithIdentifier("com.apple.iokit.IOHIDFamily");
     if (!native_hid_load_status)
         native_hid_matching_load_status = OSKext::loadKextWithIdentifier("com.apple.iokit.IOHIDEventDriver",
@@ -303,9 +319,14 @@ void native_hid_input_probe(void) {
             void *handle = OSMetaClass::preModLoad(g_kernel_kmod_info.name);
             if (handle) {
                 native_hid_static_init();
+#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
                 fuxi_spu_client_static_init();
                 const bool qshReady = native_hid_class_sizes[2] == 0xc8;
                 if (qshReady) qcom_qsh_hid_static_init();
+#else
+                const bool qshReady = false;
+                (void)qshReady;
+#endif
                 native_hid_input_meta_status = OSMetaClass::postModLoad(handle);
                 if (!native_hid_input_meta_status) {
                     IOService *device = native_hid_input_allocate();
@@ -336,6 +357,7 @@ void native_hid_input_probe(void) {
                     // 100% pure-kernel QSH sensor services (zero userspace sensor daemon):
                     // Accel (0), Gyro (1), Mag (2), Proximity (4), Orientation (6), DeviceMotion/Compass (7)
                     // as QcomQshSensorDevice (IOHIDDevice), plus ALS (3) as QcomQshAlsHidService (IOHIDEventService).
+#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
                     if (qshReady) {
                         if (char *xml = (char *)IOMallocData(16384)) {
                             OSString *err = nullptr;
@@ -381,6 +403,7 @@ void native_hid_input_probe(void) {
                         for (unsigned i = 0; i < sensorIndex; ++i)
                             printf("[fuxi-hid] sensor %u event driver %d\n", i, findEventDriver(sensorNodes[i], 4) != nullptr);
                     }
+#endif
                 }
             }
         }

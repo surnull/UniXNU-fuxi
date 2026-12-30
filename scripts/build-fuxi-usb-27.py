@@ -28,8 +28,13 @@ DEVICE = Path(__file__).resolve().parents[1]
 OBJ = ROOT / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837'
 OUT = ROOT / 'build/fuxi-usb'
 TRIPLE = 'arm64e-apple-ios27.0'
-BUILD = '24A446'
-XDCI_ABI_PATH = Path(__file__).resolve().with_name(f'usb-xdci-{BUILD}-v57ap.json')
+MACOS = os.environ.get('UNIXNU_XNU_TARGET') == 'macosx'
+BUILD = os.environ.get('UNIXNU_IPSW_BUILD') or ('26C5035r' if MACOS else '24A446')
+if MACOS and BUILD != '26C5035r':
+    raise SystemExit(f'fuxi USB builder supports macOS 27.3 (26C5035r), got {BUILD}')
+XDCI_ABI_PATH = Path(__file__).resolve().with_name(
+    'usb-xdci-26C5035r.json' if MACOS else f'usb-xdci-{BUILD}-v57ap.json'
+)
 KERNEL_VA_FLOOR = 0xFFFFFE000AA00000
 
 # All 13 IOService base slots overridden by V57AP AppleUSBXDCI / IOUSBDeviceController
@@ -164,11 +169,74 @@ def object_vtable(data, found, name, count):
 
 
 def emit_xdci_header(abi, dst):
-    """Emit OriginalUsbXdciABI.h with exact V57AP 24A446 AppleUSBXDCI layout and PAC diversities."""
+    """Emit OriginalUsbXdciABI.h for either V57AP iOS 27 (24A446) or macOS 27.3 (26C5035r)."""
     slots = [(int(t, 16), int(d, 16)) for t, d in abi['slots']]
     base_slots = int(abi['base_slots'])
     inst_size = int(abi['instance_size'], 16)
     pure_target = int(abi['pure_target'], 16)
+    kernel_floor = int(abi['kernel_text'][0], 16) if 'kernel_text' in abi else KERNEL_VA_FLOOR
+
+    if 'macros' in abi and 'methods' in abi:
+        # macOS 27.3 (26C5035r) fixture schema from UniXNU-sheng.
+        require(base_slots == 272 and len(slots) == 384 and inst_size == 0x2650,
+                f'Unexpected macOS AppleUSBXDCI ABI geometry: base={base_slots}, slots={len(slots)}, size={inst_size:#x}')
+        methods = abi['methods']
+        macros = abi['macros']
+        by_div = {want_div: decl for _, want_div, decl in XDCI_BASE_OVERRIDES}
+        override_decls = []
+        matched_divs = set()
+        for idx in range(base_slots):
+            if idx in (0, 1, 7) or slots[idx][0] >= kernel_floor:
+                continue
+            want_div = slots[idx][1]
+            require(want_div in by_div,
+                    f'macOS XDCI base slot {idx} ({slots[idx][0]:#x}, div {want_div:#06x}) missing from XDCI_BASE_OVERRIDES')
+            override_decls.append(by_div[want_div])
+            matched_divs.add(want_div)
+        require(matched_divs == set(by_div),
+                f'macOS XDCI base overrides mismatch: missing {sorted(set(by_div) - matched_divs)}')
+        lines = [
+            f'// Auto-generated from scripts/{XDCI_ABI_PATH.name} for macOS 27.3 ({BUILD}).',
+            '#pragma once',
+            '#include <IOKit/IOService.h>',
+            '#include <stdint.h>',
+            '',
+            '#pragma clang diagnostic push',
+            '#pragma clang diagnostic ignored "-Woverloaded-virtual"',
+            '',
+        ]
+        for sidx, macro in sorted(macros.items(), key=lambda kv: int(kv[0])):
+            lines.append(f'#define {macro} {methods[sidx]["name"]}')
+        lines += [
+            '',
+            'class AppleUSBXDCI : public IOService {',
+            '    OSDeclareDefaultStructors(AppleUSBXDCI)',
+            f'    unsigned char _apple_usb_xdci_pad[{inst_size:#x} - sizeof(IOService)];',
+            'public:',
+        ]
+        for decl in override_decls:
+            lines.append(f'    {decl}')
+        for idx in range(base_slots, len(slots)):
+            m = methods[str(idx)]
+            ident, ret, params = m['name'], m['returns'], m['parameters']
+            tgt, want_div = slots[idx]
+            suf = 'j' if params == 'uint32_t' else 'v'
+            mangled = f'_ZN12AppleUSBXDCI{len(ident)}{ident}E{suf}'
+            got_div = discriminator(mangled)
+            require(got_div == want_div, f'XDCI slot {idx} ({mangled}): div {got_div:#x} != {want_div:#x}')
+            pure_suffix = ' = 0' if tgt == pure_target else ''
+            lines.append(f'    virtual {ret} {ident}({params}){pure_suffix};  // slot {idx} (div {want_div:#06x})')
+        lines += [
+            '};',
+            'static_assert(sizeof(IOService) == 0x88, "IOService ABI size changed");',
+            f'static_assert(sizeof(AppleUSBXDCI) == {inst_size:#x}, "AppleUSBXDCI ABI size changed");',
+            '',
+            '#pragma clang diagnostic pop',
+            '',
+        ]
+        dst.write_text('\n'.join(lines))
+        return
+
     slot_idents = abi['slot_idents']
 
     require(base_slots == 168 and len(slots) == 280 and inst_size == 0x2650,
@@ -470,6 +538,7 @@ def bind_xdci_abi(obj_path, abi, ios_sdk):
     own_prefixes = ('__ZN12QcomDwc3Xdci', '__ZNK12QcomDwc3Xdci')
     base_token = '12AppleUSBXDCI'
     slot_of = {}
+    kernel_floor = int(abi['kernel_text'][0], 16) if 'kernel_text' in abi else KERNEL_VA_FLOOR
     for i, (name, word) in enumerate(entries[:len(slots)]):
         require(
             word >> 63 and (word >> 48) & 1 and ((word >> 49) & 3) == 0 and ((word >> 32) & 0xFFFF) == slots[i][1],
@@ -477,7 +546,7 @@ def bind_xdci_abi(obj_path, abi, ios_sdk):
         )
         if name.startswith(own_prefixes):
             continue
-        if slots[i][0] < KERNEL_VA_FLOOR:
+        if slots[i][0] < kernel_floor:
             require(base_token in name,
                     f'{xdci_vt} slot {i} ({name}) fell back to kernel instead of AppleUSBXDCI ({slots[i][0]:#x})')
             require(slots[i][0] != pure_target,

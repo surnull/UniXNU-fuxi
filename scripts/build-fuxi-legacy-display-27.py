@@ -33,17 +33,24 @@ if PAGE_SIZE not in (4096, 16384):
     raise SystemExit(f'Unsupported --pagesize {PAGE_SIZE} (expected 4096 or 16384)')
 
 BUILD = os.environ.get('UNIXNU_IPSW_BUILD') or '24A446'
-if ARCH != 'arm64e' or IOS_VERSION.split('.')[0] != '27' or BUILD != '24A446':
-    raise SystemExit(f'fuxi legacy display builder supports arm64e iOS 27 (24A446), got {ARCH} {IOS_VERSION} {BUILD}')
+MACOS = os.environ.get('UNIXNU_XNU_TARGET') == 'macosx'
+if ARCH != 'arm64e' or IOS_VERSION.split('.')[0] != '27' or (BUILD, MACOS) not in (('24A446', False), ('26C5035r', True)):
+    raise SystemExit(
+        f'fuxi legacy display builder supports arm64e iOS 27 (24A446) and macOS 27.3 (26C5035r), '
+        f'got {ARCH} {IOS_VERSION} {BUILD} (macosx={MACOS})'
+    )
 
 OUT = ROOT / 'build/native-legacy-display'
 OUT.mkdir(parents=True, exist_ok=True)
-ABI_PATH = Path(__file__).resolve().with_name('legacy-display-24A446-v57ap.json')
+ABI_PATH = Path(__file__).resolve().with_name(
+    'legacy-display-26C5035r.json' if MACOS else 'legacy-display-24A446-v57ap.json'
+)
 abi = json.loads(ABI_PATH.read_text())
 BASE = abi.get('base_slots', 168)
 slide = int(abi['collection_slide'], 16)
 slots = [(int(t, 16), int(d, 16)) for t, d in abi['slots']]
 D, R = abi['display'], abi['request']
+N = abi.get('notify', {})
 
 
 def run(cmd, **kw):
@@ -103,20 +110,40 @@ PROTOTYPES = {
     'protectionBits': 'uint64_t protectionBits()',
 }
 
+PROTOTYPES = abi.get('prototypes', PROTOTYPES)
 by_slot = {slot: name for name, slot in abi['methods'].items()}
+if MACOS:
+    for slot, symbol, declaration in (
+        (100, '__ZN25IOMobileFramebufferLegacy13setPropertiesEP8OSObject', '_ZN15IORegistryEntry13setPropertiesEP8OSObject'),
+        (471, '__ZN25IOMobileFramebufferLegacy25clear_up_swap_queue_gatedEv', '_ZN25IOMobileFramebufferLegacy25clear_up_swap_queue_gatedEv'),
+    ):
+        require(abi['bindings'].get(symbol) == hex(slots[slot][0]) and
+                slots[slot][1] == discriminator(declaration), f'Invalid original binding for slot {slot}: {symbol}')
 PURE_TARGET = int(abi['pure_target'], 16)
 pure = {i for i, (t, _) in enumerate(slots) if t == PURE_TARGET}
 renames = []
 for base, (name, suffix) in abi['names'].items():
-    mangled = f'_ZN25IOMobileFramebufferLegacy{len(name)}{name}{suffix}'
+    cv = 'K' if PROTOTYPES.get(base, '').endswith(' const') else ''
+    mangled = f'_ZN{cv}25IOMobileFramebufferLegacy{len(name)}{name}{suffix}'
     slot = abi['methods'].get(base) or int(base[len('opaque'):])
     require(discriminator(mangled) == slots[slot][1], f'Reviewed name {name} has the diversity of slot {slot}')
     renames.append(f'#define {base} {name}\n')
 leaves = ' '.join(f'LEAF({i})' for i in abi['leaves'])
+MACOS_CONSTANTS = ('#define NATIVE_LEGACY_MACOS 1\n'
+    f"static constexpr unsigned kLegacyCurrentSwap={D['current']};\n"
+    f"static constexpr unsigned kRequestDropReasons={R.get('drop_reasons', 0)},kRequestSwapInfoA={R.get('swap_info_a', 0)},kRequestSwapInfoB={R.get('swap_info_b', 0)};\n"
+    f"static constexpr unsigned kLegacySwapInfoTime={D.get('swap_info_time', 0)},kLegacySwapInfoHeld={D.get('swap_info_held', 0)};\n"
+    f"static constexpr unsigned kNotifyAsyncReference={N.get('async_reference', 0)},kNotifyMask={N.get('mask', 0)},kNotifyLastTime={N.get('last_time', 0)};\n"
+    ) if MACOS else ''
 PROTECTION_DEFINE = '#define NATIVE_LEGACY_PROTECTION_BITS 1\n' if 'protectionBits' in abi['methods'] else ''
+CLEAR_QUEUE_DEFINE = (
+    '#define NATIVE_LEGACY_CLEAR_SWAP_QUEUE 1\n' if 'clear_up_swap_queue_gated' in abi['methods']
+    else '#define NATIVE_LEGACY_CANCEL_SWAPS 1\n'
+)
+DIGITAL_MODE_BLOCK_DEFINE = '#define NATIVE_LEGACY_DIGITAL_MODE_BLOCK 1\n' if 'getDigitalModeBlock' in abi['methods'] else ''
 
 header = f'''// SPDX-License-Identifier: BSD-2-Clause-Patent
-// Opaque ABI storage for the original V57AP iOS 27 (24A446) class, generated from {ABI_PATH.name}.
+// Opaque ABI storage for the original {BUILD} class, generated from {ABI_PATH.name}.
 #pragma once
 #include <IOKit/IOService.h>
 #include <libkern/libkern.h>
@@ -127,8 +154,7 @@ static constexpr unsigned kLegacyVsyncClients={D['vsync_clients']};
 static constexpr unsigned kRequestRect0={R['rect0']},kRequestRect1={R['rect1']},kRequestMasks={R['masks']},kRequestOptions={R['options']},kRequestDims={R['dims']},kRequestSurfaces={R['surfaces']},kRequestNext={R['next']};
 #define NATIVE_LEGACY_LEAVES(LEAF) {leaves}
 #define NATIVE_LEGACY_DEFAULT_SURFACE 1
-#define NATIVE_LEGACY_CANCEL_SWAPS 1
-{PROTECTION_DEFINE}static constexpr unsigned kLegacyDefaultSurface={D['default_surface']};
+{CLEAR_QUEUE_DEFINE}{DIGITAL_MODE_BLOCK_DEFINE}{PROTECTION_DEFINE}{MACOS_CONSTANTS}static constexpr unsigned kLegacyDefaultSurface={D['default_surface']};
 {''.join(renames)}class IOMobileFramebufferLegacy : public IOService {{
  OSDeclareAbstractStructors(IOMobileFramebufferLegacy)
  unsigned char originalPrivate[{abi['instance_size']}-sizeof(IOService)];
@@ -344,6 +370,9 @@ extern "C" int native_gpu_trace_enabled(void) {return 0;}
 extern "C" void native_gpu_trace_record(uint32_t,uint32_t,const uint64_t *,uint32_t) {}
 '''
 
+copy_value_stub = '' if '_native_legacy_surface_copy_value' in abi['bindings'] else (
+    'extern "C" OSObject *native_legacy_surface_copy_value(OSObject *, const char *, uint32_t *) {return nullptr;}'
+)
 page_align_mask = PAGE_SIZE - 1
 support = OUT / 'LegacyDisplaySupport27.cpp'
 support.write_text(f'''// SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -374,10 +403,9 @@ extern "C" uint32_t sheng_backlight_lpm_scale(uint32_t level) {{
     const uint32_t scaled = (level * 4u + 2u) / 5u;
     return scaled ? scaled : 1u;
 }}
-// Planar IOSurface getters (_native_legacy_surface_plane_*) are bound to real V57AP IOSurface
-// symbols via legacy-display-24A446-v57ap.json for DPU 9.0 VIG0 + CSC10 YUV direct scanout.
-// Keep native_legacy_surface_copy_value returning nullptr (matrixSeed==transferSeed==0, safe 601/709 default).
-extern "C" OSObject *native_legacy_surface_copy_value(OSObject *, const char *, uint32_t *) {{return nullptr;}}
+// Planar IOSurface getters (_native_legacy_surface_plane_*) are bound to real IOSurface
+// symbols via {ABI_PATH.name} for DPU 9.0 VIG0 + CSC10 YUV direct scanout.
+{copy_value_stub}
 extern "C" OSObject *native_legacy_default_surface_create(OSObject *root,uint32_t width,uint32_t height) {{
     if(!root || !width || !height || width>16384 || height>16384)return nullptr;
     const uint64_t stride=(uint64_t(width)*4+127)&~uint64_t(127);
@@ -485,7 +513,9 @@ run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func',
 # so AppleImage4 finishes matching /defaults and IOKit goes quiet for configd/InterfaceNamer/Preferences.
 AES_OUT = OUT / 'software-aes'
 AES_OUT.mkdir(parents=True, exist_ok=True)
-AES_ABI_PATH = Path(__file__).resolve().with_name('software-aes-24A446-v57ap.json')
+AES_ABI_PATH = Path(__file__).resolve().with_name(
+    'software-aes-26C5035r.json' if MACOS else 'software-aes-24A446-v57ap.json'
+)
 aes_abi = json.loads(AES_ABI_PATH.read_text())
 require(aes_abi['kernelcache_sha256'] == abi['kernelcache_sha256'], 'AES fixture of the same collection')
 require(int(aes_abi['instance_size'], 16) == 0x120, 'IOAESAccelerator instance size of OriginalAESABI.h')
