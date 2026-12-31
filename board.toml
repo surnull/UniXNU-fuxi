@@ -301,7 +301,6 @@ boot_partition_bytes = 201326592
 [os_overrides."macos-27.3-26C5035r"]
 remove = [
   "payload.skip_setup_tool",
-  "payload.runtime.trust_components",
   "payload.runtime.wifi_launchd_cache",
   "payload.runtime.appsync",
   "payload.runtime.apple_auth_compat",
@@ -432,6 +431,7 @@ gpu_backend = "native"
 fingerprint = false
 data_seed_tool = "scripts/make-macos-data-seed.py"
 skip_setup = true
+trust_components = ["StaticTrustCache", "Cryptex1,SystemTrustCache", "Cryptex1,AppTrustCache"]
 # 12+512GB userdata is ~462.4 GiB; 420 GiB leaves generous headroom for root images + 1 GiB log reserve.
 data_gib = 420
 boot_shims = true
