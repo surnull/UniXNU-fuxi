@@ -459,7 +459,7 @@ wifi_target = "macos27"
 wifi_bin_prefix = "bin"
 bluetooth_tool = "scripts/build-bluetooth-userspace.py"
 bluetooth_target = "macos27"
-firmware_tools = ["scripts/stage-video-firmware.py", "scripts/stage-devauth-firmware.py"]
+firmware_tools = ["scripts/stage-video-firmware.py"]
 
 [os_overrides."macos-27.3-26C5035r".bootimg]
 template = false
