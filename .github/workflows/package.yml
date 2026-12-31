@@ -92,10 +92,14 @@ jobs:
           }
           UNIXNU_REF=$(resolve_ref "UniXNU/UniXNU" "$INPUT_UNIXNU_REF")
           NATIVEMETAL_REF=$(resolve_ref "UniXNU/NativeMetal" "$INPUT_NATIVEMETAL_REF")
+          DEFCONFIG_STEM="fuxi"
+          if [ "$OS_PROFILE" = "macos-27.3-26C5035r" ]; then
+            DEFCONFIG_STEM="fuxi_macos"
+          fi
           {
             echo "unixnu_ref=$UNIXNU_REF"
             echo "nativemetal_ref=$NATIVEMETAL_REF"
-            echo "work_dir=UniXNU/out/fuxi/$OS_PROFILE/fuxi"
+            echo "work_dir=UniXNU/out/fuxi/$OS_PROFILE/$DEFCONFIG_STEM"
           } >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
