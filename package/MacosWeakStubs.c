@@ -9,6 +9,24 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+volatile int native_appsync_lib_stage;
+volatile int native_appsync_lib_status;
+volatile int32_t native_audio_service[10];
+volatile int32_t native_audio_stats[16];
+volatile int32_t native_cam_pil_stats[8];
+volatile int32_t native_camera_hw_stats[12];
+volatile int32_t native_camera_stats[16];
+volatile int32_t native_flash_stats[10];
+volatile uint32_t native_gnss_loc_stats[6];
+volatile int32_t native_h16_stats[16];
+volatile int32_t native_haptics_stats[10];
+volatile int32_t native_ipa_ap[16];
+volatile int32_t native_ipa_complete[18];
+volatile int32_t native_ipa_host[12];
+volatile int32_t native_ipa_init[20];
+volatile int32_t native_ipa_notify[12];
+volatile int32_t native_ipa_publish[12];
+volatile int32_t native_mic_capture[8];
 volatile int32_t native_mic_stats[16];
 volatile int32_t native_modem_probe_stats[8];
 volatile int32_t native_radio_status[4][8];
@@ -24,6 +42,19 @@ volatile int32_t native_xigua_service[28];
 volatile int32_t native_xigua_uim[12];
 volatile uint32_t native_xigua_wan[32];
 volatile uint32_t native_xigua_wan_irq[4];
+
+void fuxi_gnss_display_power(void) {}
+void fuxi_m2m_probe(void) {}
+uint32_t fuxi_modem_ipcc_id(void) { return 0; }
+void fuxi_sensors_display_power(void) {}
+uint64_t fuxi_surface_plane_height(void) { return 0; }
+uint64_t fuxi_surface_plane_offset(void) { return 0; }
+uint64_t fuxi_surface_plane_stride(void) { return 0; }
+uint64_t fuxi_surface_plane_width(void) { return 0; }
+void native_exit_trace(void) {}
+void native_legacy_surface_device_lock(void) {}
+void native_legacy_surface_device_unlock(void) {}
+void *native_legacy_surface_lookup(void) { return (void *)0; }
 
 int qcom_camera_dbg_cmd(void) { return -1; }
 void qcom_camera_idle(void) {}
