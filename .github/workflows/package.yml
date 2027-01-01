@@ -486,6 +486,7 @@ jobs:
           ROOT_RAW="../$WORK_DIR/userdata/userdata-root.img"
           [ -f "$ROOT_RAW" ] || ROOT_RAW=$(find "../$WORK_DIR/userdata" -maxdepth 2 -name '*.img' | head -n 1)
           [ -n "$ROOT_RAW" ] && [ -f "$ROOT_RAW" ]
+          python3 scripts/attach-vroot-objects.py "$ROOT_RAW" "scripts/policies/$OS_PROFILE"
           python3 scripts/make-sparse-root-image.py "$ROOT_RAW" "../$WORK_DIR/userdata/userdata-root-sparse.img"
 
       - name: check incremental cache outputs
