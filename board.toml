@@ -508,8 +508,9 @@ model = "V57AP"
 "artwork-device-subtype" = 2622
 "ui-reachability" = 1
 "ui-pip" = 1
-# Stock V57AP DeviceTree.v57ap.im4p /product value; MobileGestalt DeviceSupportsDynamicIsland is true when it is nonzero.
-"island-notch-location" = 144
+# Disabled (0) so software Dynamic Island pill overlay is hidden on Xiaomi 13's small punch-hole display.
+# Stock V57AP DeviceTree.v57ap.im4p /product value was 144.
+"island-notch-location" = 0
 
 [adt.product.bytes]
 # u32 numerator, u32 denominator: 118/3 = 39.33 pt. The panel corner radius is 118 px (rounded_corner_radius_top/bottom in
