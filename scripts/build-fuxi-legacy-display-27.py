@@ -478,7 +478,9 @@ extern "C" OSObject *native_legacy_default_surface_create(OSObject *root,uint32_
 extern "C" uint64_t native_legacy_surface_allocation(OSObject *surface) {{
     IOMemoryDescriptor *memory=native_legacy_surface_descriptor(surface);return memory?memory->getLength():0;
 }}
+#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
 extern "C" const unsigned native_legacy_request_layout[6]={{{R['rect0']},{R['rect1']},{R['masks']},{R['options']},{R['dims']},{R['surfaces']}}};
+#endif
 extern "C" {{
 char boot_progress_ext[8][48];
 char boot_progress_ext_wide[2][112];
@@ -508,7 +510,9 @@ extern "C" void boot_progress_cancel_scanout(void) {{}}
 extern "C" void boot_progress_stage(const char *) {{}}
 extern "C" int boot_progress_pulse_anchor(uintptr_t,uint64_t,unsigned,unsigned,unsigned) {{return 0;}}
 extern "C" int boot_log_export_put(uint32_t,uint32_t,uint32_t,const void *,uint32_t) {{return -1;}}
+#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
 extern "C" kern_return_t iokit_physical_descriptor_close_notify(IOMemoryDescriptor *,void (*)(void *),void *) {{return KERN_NOT_SUPPORTED;}}
+#endif
 {adreno_stubs}''')
 compile_cpp(support, OUT / 'LegacyDisplaySupport27.o')
 compile_cpp(keystore_source, OUT / 'KeyStoreProbe.o',

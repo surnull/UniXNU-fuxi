@@ -50,6 +50,7 @@ extern "C" int native_ufs_root_diagnostics(char *buffer, size_t capacity, const 
 // causes ld to emit a DYLD_CHAINED_IMPORT entry, which XnuPrelink rejects.
 extern "C" void boot_progress_poll(void) {}
 
+#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
 // NativeRamBlock weak-imports ml_static_mfree_prepare (a macOS-27 kernel patch).
 // Returning false keeps loader-memory release disabled cleanly on iOS 27 while
 // resolving the authenticated pointer as a static rebase with zero chained imports.
@@ -59,6 +60,7 @@ extern "C" bool ml_static_mfree_prepare(vm_offset_t vaddr, vm_size_t size)
 	(void)size;
 	return false;
 }
+#endif
 
 namespace {
 
