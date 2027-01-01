@@ -15,7 +15,4 @@ fuxi-cpu-sched-ccidx.patch
 fuxi-jetsam-floor.patch
 fuxi-dataprotect-create.patch
 fuxi-vt-kobj-grant.patch
-fuxi-virtual-timebase-24m.patch
-fuxi-window-memory-excluded-ranges.patch
-fuxi-jetpack-cache-sandbox.patch
 fuxi-dcache-by-address.patch
