@@ -694,6 +694,13 @@ def main():
         compile_from_record(cxx_rec, pkg / 'M2mScaler.cpp', m2m_object, extra=['-I', pkg, '-I', resolve_driver('Adreno740')], is_cpp=True)
         m2m_objects.append(m2m_object)
 
+    # macOS 27.3 static link stubs for weak-imported iOS-only modules and disabled Ethernet hooks.
+    macos_stub_objects = []
+    if MACOS:
+        stub_obj = OUT / 'MacosWeakStubs.o'
+        compile_from_record(c_rec, pkg / 'MacosWeakStubs.c', stub_obj, extra=['-Wno-error', '-w'], is_cpp=False)
+        macos_stub_objects.append(stub_obj)
+
     # 13. Bluetooth (QcaBluetooth over QUP2 SE6 GENI UART14).
     bt_objects = [
         Path(line.split(' ', 1)[1])
@@ -719,6 +726,7 @@ def main():
         *wifi_objects,
         *video_objects,
         *m2m_objects,
+        *macos_stub_objects,
         *bt_objects,
     ]
     run(['xcrun', 'ar', 'rcs', archive, *objects])
