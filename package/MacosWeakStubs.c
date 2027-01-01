@@ -43,6 +43,7 @@ volatile int32_t native_xigua_uim[12];
 volatile uint32_t native_xigua_wan[32];
 volatile uint32_t native_xigua_wan_irq[4];
 
+void *fuxi_apple_h16_get_diag_ring(void) { return (void *)0; }
 void fuxi_gnss_display_power(void) {}
 void fuxi_m2m_probe(void) {}
 uint32_t fuxi_modem_ipcc_id(void) { return 0; }

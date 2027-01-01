@@ -77,7 +77,12 @@ public:
         if (type != kIOHIDEventTypeTemperature) return nullptr;
         const int32_t mc = sampleMilliC();
         if (mc == THERMAL_NONE) return nullptr;
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+        (void)mc;
+        return nullptr;
+#else
         return IOHIDEvent::temperatureEvent(mach_absolute_time(), fuxi_hid_thermal_mc_to_fixed(mc), 0u);
+#endif
     }
 
     IOHIDEvent *copyMatchingEvent(OSDictionary *matching) override {
