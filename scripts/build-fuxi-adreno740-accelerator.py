@@ -39,14 +39,17 @@ def sha(path):
 
 
 BUILD = os.environ.get('UNIXNU_IPSW_BUILD') or '24A446'
-if ARCH != 'arm64e' or IOS_VERSION.split('.')[0] != '27' or BUILD != '24A446':
-    sys.exit(f'fuxi Adreno accelerator builder supports arm64e iOS 27 (24A446), got {ARCH} {IOS_VERSION} {BUILD}')
+MACOS = os.environ.get('UNIXNU_XNU_TARGET') == 'macosx' or BUILD == '26C5035r'
+if ARCH != 'arm64e' or IOS_VERSION.split('.')[0] != '27' or BUILD not in ('24A446', '26C5035r'):
+    sys.exit(f'fuxi Adreno accelerator builder supports arm64e iOS/macOS 27 (24A446/26C5035r), got {ARCH} {IOS_VERSION} {BUILD}')
 
-BASE = 'IOAcceleratorES'
-plan_path = DEVICE / 'scripts/data/ioaccelerator-base-abi-24A446-v57ap.json'
+BASE = 'IOAccelerator' if MACOS else 'IOAcceleratorES'
+SERVICE_ENTRIES = 272 if MACOS else 168
+plan_name = 'ioaccelerator-base-abi-26C5035r.json' if MACOS else 'ioaccelerator-base-abi-24A446-v57ap.json'
+plan_path = DEVICE / 'scripts/data' / plan_name
 plan = json.loads(plan_path.read_text())
-if plan['operational_overrides'] or plan['instance_bytes'] != 136 or plan['virtual_entries'] != 168:
-    sys.exit('The audited V57AP IOAcceleratorES base is not the expected 136-byte, 168-entry class without operational overrides')
+if plan['operational_overrides'] or plan['instance_bytes'] != 136 or plan['virtual_entries'] != SERVICE_ENTRIES:
+    sys.exit(f'The audited {BUILD} {BASE} base is not the expected 136-byte, {SERVICE_ENTRIES}-entry class without operational overrides')
 
 record = json.loads((ROOT / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json').read_text().strip().rstrip(','))
 source = ROOT / 'drivers/Adreno740/NativeAdrenoAccelerator.cpp'
@@ -167,4 +170,4 @@ run(['xcrun', 'ar', 'rcs', native, late, *binding_objects])
     original_instructions_modified=False,
     runtime_qualified=False,
 ), indent=2) + '\n')
-print('PASS: staged V57AP AGXAccelerator built and merged into libAdreno740.a')
+print(f'PASS: staged {BUILD} AGXAccelerator ({BASE}) built and merged into libAdreno740.a')

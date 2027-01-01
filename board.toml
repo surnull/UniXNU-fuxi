@@ -344,7 +344,7 @@ archives = [
   "device:scripts/prepare-fuxi-gmu-votes.py",
   "component:Adreno740",
   "device:scripts/build-fuxi-adreno740-kits.py",
-  "build-adreno740-accelerator.py",
+  "device:scripts/build-fuxi-adreno740-accelerator.py",
   "device:scripts/build-fuxi-touch-hid-27.py",
   "device:scripts/build-fuxi-usb-27.py",
   "device:scripts/build-fuxi-legacy-display-27.py",
